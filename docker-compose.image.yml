@@ -1,0 +1,56 @@
+# Use this file on another machine when you only have a pre-built image (docker save/load).
+# Do NOT use --build here — there is no source context for the Dockerfile.
+#
+# Required files in the same folder: this file, init.sql, proj-inventory-app.tar (or image already loaded).
+#
+#   docker load -i proj-inventory-app.tar
+#   docker compose -f docker-compose.image.yml up -d
+
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: inventory
+      MYSQL_USER: app
+      MYSQL_PASSWORD: apppassword
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-prootpassword"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  phpmyadmin:
+    image: phpmyadmin:latest
+    environment:
+      PMA_HOST: mysql
+      PMA_USER: root
+      PMA_PASSWORD: rootpassword
+    ports:
+      - "8080:80"
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  app:
+    image: proj-inventory:latest
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      MYSQL_HOST: mysql
+      MYSQL_USER: app
+      MYSQL_PASSWORD: apppassword
+      MYSQL_DATABASE: inventory
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+volumes:
+  mysql_data:

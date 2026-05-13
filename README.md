@@ -18,20 +18,40 @@ If the database already existed before the "active" column was added (e.g. exist
 
 ### Copy the stack to another computer (image + compose)
 
+**Why builds fail with only a few files:** `docker compose up --build` runs the **Dockerfile**, which needs the full **`backend/`** and **`frontend/`** folders. If you only copy `Dockerfile`, `docker-compose.yml`, and a `.tar`, the `COPY backend/...` and `COPY frontend/...` steps will fail. Use one of the two flows below.
+
+#### A) Pre-built image only (Mac / another PC — no full repo)
+
+Copy these into one folder:
+
+- `proj-inventory-app.tar`
+- `docker-compose.image.yml`
+- `init.sql`
+
+On the other computer:
+
+```bash
+docker load -i proj-inventory-app.tar
+docker compose -f docker-compose.image.yml up -d
+```
+
+Do **not** use `--build**; the image is already built. App: **http://localhost:3000**, phpMyAdmin: **http://localhost:8080**.
+
+#### B) Rebuild on the other machine (full source)
+
+Copy the **entire project** (including `backend/`, `frontend/`, `Dockerfile`, `docker-compose.yml`, `init.sql`). Then:
+
+```bash
+docker compose up -d --build
+```
+
 1. **On this machine**, build and save the app image (name is `proj-inventory:latest`):
    ```bash
    docker compose build app
    docker save proj-inventory:latest -o proj-inventory-app.tar
    ```
-2. Copy to the other PC: `proj-inventory-app.tar`, this repo folder (at least `docker-compose.yml`, `init.sql`, and optionally `migration-add-active.sql`), or zip the whole project without `node_modules`.
-3. **On the other computer**, load the image and start:
-   ```bash
-   docker load -i proj-inventory-app.tar
-   docker compose up -d
-   ```
-   Compose will use the loaded `proj-inventory:latest` image for `app` instead of rebuilding, as long as you do not pass `--build` (or run `docker compose pull` which does not apply to local images).
-
-If the other machine has no pre-built image, they can run `docker compose up --build` from the project folder instead (needs internet for base images `mysql`, `phpmyadmin`, and the first-time Node build).
+2. For flow **A**, copy the three files above. For flow **B**, copy the whole repo (without `node_modules` is fine).
+3. If the other machine builds from source, it needs internet for base images (`mysql`, `phpmyadmin`, Node/Bun build stages).
 
 ### With Bun (from project root)
 
