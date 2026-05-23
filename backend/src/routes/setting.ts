@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import pool from '../db';
+import { PRODUCT_LIST_SETTINGS_SELECT } from '../sql/productListSql';
 
 const router = Router();
 
@@ -150,15 +151,7 @@ router.post('/category/delete', async (req, res) => {
 // GET product list (with joins for Settings page, active only)
 router.get('/product/list', async (_req, res) => {
   try {
-    const [rows] = await pool.query(
-      `SELECT p.product_id, p.product_index, p.product_name, c.cat_desc, c.cat_id, co.company_name, co.company_id, u.unit_id, u.unit_desc
-       FROM product p
-       JOIN company co ON co.company_id = p.product_company_id AND co.active = 1
-       JOIN unit u ON u.unit_id = p.product_unit_id AND u.active = 1
-       JOIN category c ON c.cat_id = p.product_cat_id AND c.active = 1
-       WHERE p.active = 1
-       ORDER BY p.product_index, p.product_id`
-    );
+    const [rows] = await pool.query(PRODUCT_LIST_SETTINGS_SELECT);
     res.json(rows);
   } catch (err) {
     console.error(err);
@@ -193,15 +186,7 @@ router.post('/product/list', async (req, res) => {
         );
       }
     }
-    const [rows] = await pool.query(
-      `SELECT p.product_id, p.product_index, p.product_name, c.cat_desc, c.cat_id, co.company_name, co.company_id, u.unit_id, u.unit_desc
-       FROM product p
-       JOIN company co ON co.company_id = p.product_company_id AND co.active = 1
-       JOIN unit u ON u.unit_id = p.product_unit_id AND u.active = 1
-       JOIN category c ON c.cat_id = p.product_cat_id AND c.active = 1
-       WHERE p.active = 1
-       ORDER BY p.product_index, p.product_id`
-    );
+    const [rows] = await pool.query(PRODUCT_LIST_SETTINGS_SELECT);
     res.json(rows);
   } catch (err) {
     console.error(err);

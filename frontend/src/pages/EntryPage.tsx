@@ -22,6 +22,25 @@ function formatDDMMYYYY(d: Date): string {
   return `${day}/${month}/${year}`;
 }
 
+function dateToIso(d: Date): string {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function ddmmyyyyToIso(value: string): string {
+  const [d, m, y] = value.split('/');
+  if (!d || !m || !y) return dateToIso(new Date());
+  return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+}
+
+function isoToDdmmyyyy(iso: string): string {
+  const [y, m, d] = iso.split('-');
+  if (!d || !m || !y) return formatDDMMYYYY(new Date());
+  return `${d}/${m}/${y}`;
+}
+
 function randomBatchId(): string {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
   let id = '';
@@ -35,7 +54,7 @@ function EntryPage() {
   const [list, setList] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [date, setDate] = useState(formatDDMMYYYY(new Date()));
+  const [dateIso, setDateIso] = useState(() => dateToIso(new Date()));
   const [batchId] = useState(() => randomBatchId());
   const [rows, setRows] = useState<Record<number, InventoryDraftRow>>({});
   const [submitting, setSubmitting] = useState(false);
@@ -49,7 +68,7 @@ function EntryPage() {
         setList(data);
         const draft = loadInventoryDraft();
         if (draft?.rows) setRows(draft.rows);
-        if (draft?.date) setDate(draft.date);
+        if (draft?.date) setDateIso(ddmmyyyyToIso(draft.date));
       })
       .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load'))
       .finally(() => setLoading(false));
@@ -78,8 +97,8 @@ function EntryPage() {
       skipDraftSaveRef.current = false;
       return;
     }
-    saveInventoryDraft({ date, batchId, rows });
-  }, [date, batchId, rows]);
+    saveInventoryDraft({ date: isoToDdmmyyyy(dateIso), batchId, rows });
+  }, [dateIso, batchId, rows]);
 
   const handleSubmit = async () => {
     const items = sorted.map((p) => ({
@@ -91,8 +110,9 @@ function EntryPage() {
     setError(null);
     setSuccess(false);
     try {
+      const date = isoToDdmmyyyy(dateIso);
       await api.inventory.submitBatch({
-        date: date,
+        date,
         batch_id: batchId,
         items,
       });
@@ -126,8 +146,8 @@ function EntryPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-bold text-slate-800 mb-4 print:hidden">Product Entry</h1>
-      <p className="text-slate-600 mb-4 print:hidden">
+      <h1 className="text-2xl font-bold text-slate-800 mb-4">Product Entry</h1>
+      <p className="text-slate-600 mb-4">
         Enter the batch date and fill in Current Storage and Order Quantity for each product, then submit.
       </p>
       {success && (
@@ -140,15 +160,14 @@ function EntryPage() {
           {error}
         </div>
       )}
-      <div className="flex flex-wrap gap-4 mb-4 items-center print:hidden">
+      <div className="flex flex-wrap gap-4 mb-4 items-center">
         <label className="flex items-center gap-2">
-          <span className="text-slate-700 font-medium">Date (DD/MM/YYYY)</span>
+          <span className="text-slate-700 font-medium">Date</span>
           <input
-            type="text"
-            className="border border-slate-300 rounded px-3 py-2 w-36"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            placeholder="DD/MM/YYYY"
+            type="date"
+            className="border border-slate-300 rounded px-3 py-2"
+            value={dateIso}
+            onChange={(e) => setDateIso(e.target.value)}
           />
         </label>
         <span className="text-slate-500 text-sm">Batch ID: {batchId}</span>
@@ -203,7 +222,7 @@ function EntryPage() {
           </tbody>
         </table>
       </div>
-      <div className="mt-4 flex flex-wrap gap-3 print:hidden">
+      <div className="mt-4">
         <button
           type="button"
           onClick={handleSubmit}
@@ -211,13 +230,6 @@ function EntryPage() {
           className="bg-green-600 text-white px-6 py-2 rounded hover:bg-green-500 disabled:opacity-50"
         >
           {submitting ? 'Submitting…' : 'Submit batch'}
-        </button>
-        <button
-          type="button"
-          onClick={() => window.print()}
-          className="bg-slate-700 text-white px-6 py-2 rounded hover:bg-slate-600"
-        >
-          Print
         </button>
       </div>
     </div>
