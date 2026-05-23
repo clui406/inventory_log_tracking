@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import {
+  formatInventoryCell,
+  loadInventoryDraft,
+  type InventoryDraftRow,
+} from '../inventoryDraft';
 
 type Product = {
   product_id: number;
@@ -14,14 +19,29 @@ function PrintFormPage() {
   const [list, setList] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [draftRows, setDraftRows] = useState<Record<number, InventoryDraftRow>>({});
 
   useEffect(() => {
+    const refreshDraft = () => setDraftRows(loadInventoryDraft()?.rows ?? {});
+
     api.print
       .productList()
       .then(setList)
       .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load'))
       .finally(() => setLoading(false));
+
+    refreshDraft();
+    window.addEventListener('focus', refreshDraft);
+    window.addEventListener('storage', refreshDraft);
+    return () => {
+      window.removeEventListener('focus', refreshDraft);
+      window.removeEventListener('storage', refreshDraft);
+    };
   }, []);
+
+  const hasDraftValues = Object.values(draftRows).some(
+    (row) => row.current_storage !== undefined || row.order_quantity !== undefined
+  );
 
   const handlePrint = () => window.print();
 
@@ -53,7 +73,9 @@ function PrintFormPage() {
         </button>
       </div>
       <p className="text-slate-600 mb-4 print:hidden">
-        Use this list to fill in Current Storage and Order Quantity by hand, then enter the data on the Product Entry page.
+        {hasDraftValues
+          ? 'Showing Current Storage and Order Quantity from Product Entry. Print when ready, or clear values on Entry to start a blank sheet.'
+          : 'Print a blank sheet to fill in by hand, or enter values on Product Entry first — they will appear here automatically.'}
       </p>
       <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
         <table className="w-full text-sm print:text-black">
@@ -76,8 +98,12 @@ function PrintFormPage() {
                 <td className="border border-slate-300 p-2">{row.cat_desc}</td>
                 <td className="border border-slate-300 p-2">{row.unit_desc}</td>
                 <td className="border border-slate-300 p-2">{row.company_name}</td>
-                <td className="border border-slate-300 p-2">&nbsp;</td>
-                <td className="border border-slate-300 p-2">&nbsp;</td>
+                <td className="border border-slate-300 p-2 text-right">
+                  {formatInventoryCell(draftRows[row.product_id]?.current_storage)}
+                </td>
+                <td className="border border-slate-300 p-2 text-right">
+                  {formatInventoryCell(draftRows[row.product_id]?.order_quantity)}
+                </td>
               </tr>
             ))}
           </tbody>

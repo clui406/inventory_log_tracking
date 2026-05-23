@@ -5,3 +5,21 @@
 body {
   @apply bg-slate-50 text-slate-900 antialiased;
 }
+
+@media print {
+  nav {
+    display: none !important;
+  }
+
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+
+  input[type='number'] {
+    border: none !important;
+    background: transparent !important;
+    padding: 0 !important;
+    -moz-appearance: textfield;
+  }
+}

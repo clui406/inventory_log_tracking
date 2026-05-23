@@ -1,5 +1,10 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 import { api } from '../api';
+import {
+  loadInventoryDraft,
+  saveInventoryDraft,
+  type InventoryDraftRow,
+} from '../inventoryDraft';
 
 type Product = {
   product_id: number;
@@ -32,16 +37,19 @@ function EntryPage() {
   const [error, setError] = useState<string | null>(null);
   const [date, setDate] = useState(formatDDMMYYYY(new Date()));
   const [batchId] = useState(() => randomBatchId());
-  const [rows, setRows] = useState<Record<number, { current_storage: number; order_quantity: number }>>({});
+  const [rows, setRows] = useState<Record<number, InventoryDraftRow>>({});
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
+  const skipDraftSaveRef = useRef(false);
 
   useEffect(() => {
     api.inventory
       .productList()
       .then((data) => {
         setList(data);
-        setRows({});
+        const draft = loadInventoryDraft();
+        if (draft?.rows) setRows(draft.rows);
+        if (draft?.date) setDate(draft.date);
       })
       .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load'))
       .finally(() => setLoading(false));
@@ -59,12 +67,19 @@ function EntryPage() {
     setRows((prev) => ({
       ...prev,
       [productId]: {
-        current_storage: prev[productId]?.current_storage ?? 0,
-        order_quantity: prev[productId]?.order_quantity ?? 0,
+        ...prev[productId],
         [field]: value,
       },
     }));
   };
+
+  useEffect(() => {
+    if (skipDraftSaveRef.current) {
+      skipDraftSaveRef.current = false;
+      return;
+    }
+    saveInventoryDraft({ date, batchId, rows });
+  }, [date, batchId, rows]);
 
   const handleSubmit = async () => {
     const items = sorted.map((p) => ({
@@ -81,6 +96,14 @@ function EntryPage() {
         batch_id: batchId,
         items,
       });
+      const submittedRows = Object.fromEntries(
+        items.map((item) => [
+          item.product_id,
+          { current_storage: item.current_storage, order_quantity: item.order_quantity },
+        ])
+      );
+      saveInventoryDraft({ date, batchId, rows: submittedRows });
+      skipDraftSaveRef.current = true;
       setSuccess(true);
       setRows({});
     } catch (e) {
@@ -103,8 +126,8 @@ function EntryPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-bold text-slate-800 mb-4">Product Entry</h1>
-      <p className="text-slate-600 mb-4">
+      <h1 className="text-2xl font-bold text-slate-800 mb-4 print:hidden">Product Entry</h1>
+      <p className="text-slate-600 mb-4 print:hidden">
         Enter the batch date and fill in Current Storage and Order Quantity for each product, then submit.
       </p>
       {success && (
@@ -117,7 +140,7 @@ function EntryPage() {
           {error}
         </div>
       )}
-      <div className="flex flex-wrap gap-4 mb-4 items-center">
+      <div className="flex flex-wrap gap-4 mb-4 items-center print:hidden">
         <label className="flex items-center gap-2">
           <span className="text-slate-700 font-medium">Date (DD/MM/YYYY)</span>
           <input
@@ -180,7 +203,7 @@ function EntryPage() {
           </tbody>
         </table>
       </div>
-      <div className="mt-4">
+      <div className="mt-4 flex flex-wrap gap-3 print:hidden">
         <button
           type="button"
           onClick={handleSubmit}
@@ -188,6 +211,13 @@ function EntryPage() {
           className="bg-green-600 text-white px-6 py-2 rounded hover:bg-green-500 disabled:opacity-50"
         >
           {submitting ? 'Submitting…' : 'Submit batch'}
+        </button>
+        <button
+          type="button"
+          onClick={() => window.print()}
+          className="bg-slate-700 text-white px-6 py-2 rounded hover:bg-slate-600"
+        >
+          Print
         </button>
       </div>
     </div>
