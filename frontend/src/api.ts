@@ -89,6 +89,14 @@ export const api = {
           unit_desc: string;
         }[]
       >('/print/product/list'),
+    batchList: () =>
+      get<{ batch_id: string; date: string; item_count: number }[]>('/print/batch/list'),
+    batchDetail: (batchId: string) =>
+      get<{
+        batch_id: string;
+        date: string;
+        items: { product_id: number; current_storage: number; order_quantity: number }[];
+      }>(`/print/batch/${encodeURIComponent(batchId)}`),
   },
   inventory: {
     productList: () =>

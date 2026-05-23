@@ -19,6 +19,27 @@ type ProductRow = {
 const TABS = ['Product Setting', 'Unit Setting', 'Category Setting', 'Company Setting'] as const;
 type TabId = (typeof TABS)[number];
 
+function companiesForProduct(row: ProductRow, companies: Company[]): Company[] {
+  if (row.company_id && !companies.some((c) => c.company_id === row.company_id)) {
+    return [...companies, { company_id: row.company_id, company_name: row.company_name || '(removed)' }];
+  }
+  return companies;
+}
+
+function unitsForProduct(row: ProductRow, units: Unit[]): Unit[] {
+  if (row.unit_id && !units.some((u) => u.unit_id === row.unit_id)) {
+    return [...units, { unit_id: row.unit_id, unit_desc: row.unit_desc || '(removed)' }];
+  }
+  return units;
+}
+
+function categoriesForProduct(row: ProductRow, categories: Category[]): Category[] {
+  if (row.cat_id && !categories.some((c) => c.cat_id === row.cat_id)) {
+    return [...categories, { cat_id: row.cat_id, cat_desc: row.cat_desc || '(removed)' }];
+  }
+  return categories;
+}
+
 function SettingsPage() {
   const [openTab, setOpenTab] = useState<TabId | null>('Company Setting');
   const [companies, setCompanies] = useState<Company[]>([]);
@@ -28,6 +49,25 @@ function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [successFading, setSuccessFading] = useState(false);
+
+  useEffect(() => {
+    if (!successMessage) {
+      setSuccessFading(false);
+      return;
+    }
+    setSuccessFading(false);
+    const fadeTimer = window.setTimeout(() => setSuccessFading(true), 5000);
+    const clearTimer = window.setTimeout(() => {
+      setSuccessMessage(null);
+      setSuccessFading(false);
+    }, 5500);
+    return () => {
+      window.clearTimeout(fadeTimer);
+      window.clearTimeout(clearTimer);
+    };
+  }, [successMessage]);
 
   const load = async () => {
     setLoading(true);
@@ -54,12 +94,19 @@ function SettingsPage() {
     load();
   }, []);
 
+  const refreshProducts = async () => {
+    const p = await api.setting.product.list();
+    setProducts(p);
+  };
+
   const saveCompanies = async () => {
     setSaving(true);
     setError(null);
+    setSuccessMessage(null);
     try {
       const updated = await api.setting.company.save(companies);
       setCompanies(updated);
+      setSuccessMessage('Company settings saved successfully.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to save');
     } finally {
@@ -69,9 +116,11 @@ function SettingsPage() {
   const saveUnits = async () => {
     setSaving(true);
     setError(null);
+    setSuccessMessage(null);
     try {
       const updated = await api.setting.unit.save(units);
       setUnits(updated);
+      setSuccessMessage('Unit settings saved successfully.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to save');
     } finally {
@@ -81,9 +130,11 @@ function SettingsPage() {
   const saveCategories = async () => {
     setSaving(true);
     setError(null);
+    setSuccessMessage(null);
     try {
       const updated = await api.setting.category.save(categories);
       setCategories(updated);
+      setSuccessMessage('Category settings saved successfully.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to save');
     } finally {
@@ -93,6 +144,7 @@ function SettingsPage() {
   const saveProducts = async () => {
     setSaving(true);
     setError(null);
+    setSuccessMessage(null);
     try {
       const payload = products.map((row) => ({
         product_id: row.product_id,
@@ -104,6 +156,7 @@ function SettingsPage() {
       }));
       const updated = await api.setting.product.save(payload);
       setProducts(updated);
+      setSuccessMessage('Product settings saved successfully.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to save');
     } finally {
@@ -185,6 +238,7 @@ function SettingsPage() {
     try {
       await api.setting.company.delete(c.company_id);
       setCompanies((prev) => prev.filter((_, j) => j !== i));
+      await refreshProducts();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to delete');
     }
@@ -199,6 +253,7 @@ function SettingsPage() {
     try {
       await api.setting.unit.delete(u.unit_id);
       setUnits((prev) => prev.filter((_, j) => j !== i));
+      await refreshProducts();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to delete');
     }
@@ -213,6 +268,7 @@ function SettingsPage() {
     try {
       await api.setting.category.delete(c.cat_id);
       setCategories((prev) => prev.filter((_, j) => j !== i));
+      await refreshProducts();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to delete');
     }
@@ -241,6 +297,15 @@ function SettingsPage() {
   return (
     <div className="space-y-2">
       <h1 className="text-2xl font-bold text-slate-800">Settings</h1>
+      {successMessage && (
+        <div
+          className={`bg-green-100 border border-green-300 text-green-800 px-4 py-2 rounded transition-opacity duration-500 ${
+            successFading ? 'opacity-0' : 'opacity-100'
+          }`}
+        >
+          {successMessage}
+        </div>
+      )}
       {error && (
         <div className="bg-red-100 border border-red-300 text-red-800 px-4 py-2 rounded">
           {error}
@@ -426,7 +491,7 @@ function SettingsPage() {
                                       value={row.cat_id}
                                       onChange={(e) => updateProduct(idx, 'cat_id', Number(e.target.value))}
                                     >
-                                      {categories.map((c) => (
+                                      {categoriesForProduct(row, categories).map((c) => (
                                         <option key={c.cat_id} value={c.cat_id}>
                                           {c.cat_desc}
                                         </option>
@@ -439,7 +504,7 @@ function SettingsPage() {
                                       value={row.unit_id}
                                       onChange={(e) => updateProduct(idx, 'unit_id', Number(e.target.value))}
                                     >
-                                      {units.map((u) => (
+                                      {unitsForProduct(row, units).map((u) => (
                                         <option key={u.unit_id} value={u.unit_id}>
                                           {u.unit_desc}
                                         </option>
@@ -452,7 +517,7 @@ function SettingsPage() {
                                       value={row.company_id}
                                       onChange={(e) => updateProduct(idx, 'company_id', Number(e.target.value))}
                                     >
-                                      {companies.map((c) => (
+                                      {companiesForProduct(row, companies).map((c) => (
                                         <option key={c.company_id} value={c.company_id}>
                                           {c.company_name}
                                         </option>

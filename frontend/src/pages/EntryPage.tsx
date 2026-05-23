@@ -1,5 +1,10 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 import { api } from '../api';
+import {
+  loadInventoryDraft,
+  saveInventoryDraft,
+  type InventoryDraftRow,
+} from '../inventoryDraft';
 
 type Product = {
   product_id: number;
@@ -17,6 +22,25 @@ function formatDDMMYYYY(d: Date): string {
   return `${day}/${month}/${year}`;
 }
 
+function dateToIso(d: Date): string {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function ddmmyyyyToIso(value: string): string {
+  const [d, m, y] = value.split('/');
+  if (!d || !m || !y) return dateToIso(new Date());
+  return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+}
+
+function isoToDdmmyyyy(iso: string): string {
+  const [y, m, d] = iso.split('-');
+  if (!d || !m || !y) return formatDDMMYYYY(new Date());
+  return `${d}/${m}/${y}`;
+}
+
 function randomBatchId(): string {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
   let id = '';
@@ -30,18 +54,21 @@ function EntryPage() {
   const [list, setList] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [date, setDate] = useState(formatDDMMYYYY(new Date()));
+  const [dateIso, setDateIso] = useState(() => dateToIso(new Date()));
   const [batchId] = useState(() => randomBatchId());
-  const [rows, setRows] = useState<Record<number, { current_storage: number; order_quantity: number }>>({});
+  const [rows, setRows] = useState<Record<number, InventoryDraftRow>>({});
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
+  const skipDraftSaveRef = useRef(false);
 
   useEffect(() => {
     api.inventory
       .productList()
       .then((data) => {
         setList(data);
-        setRows({});
+        const draft = loadInventoryDraft();
+        if (draft?.rows) setRows(draft.rows);
+        if (draft?.date) setDateIso(ddmmyyyyToIso(draft.date));
       })
       .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load'))
       .finally(() => setLoading(false));
@@ -59,12 +86,19 @@ function EntryPage() {
     setRows((prev) => ({
       ...prev,
       [productId]: {
-        current_storage: prev[productId]?.current_storage ?? 0,
-        order_quantity: prev[productId]?.order_quantity ?? 0,
+        ...prev[productId],
         [field]: value,
       },
     }));
   };
+
+  useEffect(() => {
+    if (skipDraftSaveRef.current) {
+      skipDraftSaveRef.current = false;
+      return;
+    }
+    saveInventoryDraft({ date: isoToDdmmyyyy(dateIso), batchId, rows });
+  }, [dateIso, batchId, rows]);
 
   const handleSubmit = async () => {
     const items = sorted.map((p) => ({
@@ -76,11 +110,20 @@ function EntryPage() {
     setError(null);
     setSuccess(false);
     try {
+      const date = isoToDdmmyyyy(dateIso);
       await api.inventory.submitBatch({
-        date: date,
+        date,
         batch_id: batchId,
         items,
       });
+      const submittedRows = Object.fromEntries(
+        items.map((item) => [
+          item.product_id,
+          { current_storage: item.current_storage, order_quantity: item.order_quantity },
+        ])
+      );
+      saveInventoryDraft({ date, batchId, rows: submittedRows });
+      skipDraftSaveRef.current = true;
       setSuccess(true);
       setRows({});
     } catch (e) {
@@ -119,13 +162,12 @@ function EntryPage() {
       )}
       <div className="flex flex-wrap gap-4 mb-4 items-center">
         <label className="flex items-center gap-2">
-          <span className="text-slate-700 font-medium">Date (DD/MM/YYYY)</span>
+          <span className="text-slate-700 font-medium">Date</span>
           <input
-            type="text"
-            className="border border-slate-300 rounded px-3 py-2 w-36"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            placeholder="DD/MM/YYYY"
+            type="date"
+            className="border border-slate-300 rounded px-3 py-2"
+            value={dateIso}
+            onChange={(e) => setDateIso(e.target.value)}
           />
         </label>
         <span className="text-slate-500 text-sm">Batch ID: {batchId}</span>
